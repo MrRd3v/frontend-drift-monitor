@@ -1,185 +1,102 @@
-# Drift Monitor - Frontend
+# 📊 Drift Monitor - Frontend
 
-Dashboard de observabilidad y control de calidad para contratos de API, detección de *schema drift* en tiempo real y análisis de impacto asistido por Inteligencia Artificial.
+<div align="center">
 
----
+[![Next.js](https://img.shields.io/badge/Next.js-16.3-black?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-UI-000000?style=flat-square&logo=shadcnui&logoColor=white)](https://ui.shadcn.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](./LICENSE)
 
-## 1. Visión General y Propósito
+Panel de control web moderno para la gestión y visualización de cambios (drifts) en contratos de API y endpoints.
 
-**Drift Monitor - Frontend** es la interfaz gráfica empresarial construida con **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS v4** y **Shadcn/UI**. Su objetivo es proporcionar visibilidad instantánea sobre las discrepancias estructurales (drifts) detectadas en los endpoints monitoreados, clasificando los cambios según su nivel de severidad (`BREAKING`, `NON_BREAKING`, `INFO`) y exponiendo recomendaciones accionables generadas por modelos de lenguaje de última generación (Google Gemini).
+</div>
 
----
-
-## 2. Arquitectura y Flujo de Datos (End-to-End Data Flow)
-
-La solución integra dos capas desacopladas: el servicio de ingesta y análisis (`api-drift-monitor`) y la plataforma de visualización (`frontend-drift-monitor`).
-
-```
-+-----------------------------------------------------------------------------------------+
-|                                  API-DRIFT-MONITOR (BACKEND)                            |
-|                                                                                         |
-|  [Monitored API] ---> [BullMQ Queue / Worker] ---> [Diff Engine] ---> [Gemini AI Engine] |
-|                                                                              |          |
-|                                                                              v          |
-|                                                                    [PostgreSQL / Prisma]|
-|                                                                    (SchemaSnapshot)     |
-+--------------------------------------------+--------------------------------------------+
-                                             |
-                                    GET /api/drifts
-                                 (Header: x-api-key)
-                                             |
-                                             v
-+-----------------------------------------------------------------------------------------+
-|                               FRONTEND-DRIFT-MONITOR (NEXT.JS)                          |
-|                                                                                         |
-|   [Server Components (page.tsx)] --(Fetch SSR: no-store)----------------+               |
-|                                                                         |               |
-|   +------------------------------------+--------------------------------+               |
-|   |                                    |                                                |
-|   v                                    v                                                |
-| [MetricsGrid.tsx]              [DriftList.tsx]                   [SyncButton.tsx]       |
-| (Calcula total, críticos,      (Deserializa JSON de `analysis`,  (Cliente: router.refresh)
-|  seguros en memoria)            renderiza badges y sugerencias)                         |
-+-----------------------------------------------------------------------------------------+
-```
-
-### 2.1. Modelado de Datos en Backend (Prisma ORM)
-El backend almacena las entidades bajo el siguiente esquema relacional en PostgreSQL:
-
-- **`User`**: Gestiona las credenciales de clientes, `apiKey` única y niveles de suscripción (`subscriptionTier: FREE | PRO`).
-- **`Endpoint`**: Registra cada URL monitoreada (`url`), método HTTP (`GET`, `POST`, `PUT`, etc.) y propietario (`userId`).
-- **`SchemaSnapshot`**: Registro histórico inmutable de cada escaneo.
-  - `id`: Identificador único (UUID).
-  - `endpointId`: Relación de clave foránea hacia `Endpoint`.
-  - `payloadHash`: Firma SHA-256 del esquema de respuesta actual.
-  - `schemaDefinition`: Estructura JSON serializada del endpoint.
-  - `analysis`: Resultado del análisis semántico generado por Gemini AI almacenado como cadena JSON (`String?`).
-  - `createdAt`: Timestamp del snapshot.
-
-### 2.2. Pipeline de Procesamiento Asíncrono
-1. **Detección y Comparación:** El worker asíncrono (`BullMQ` + `IORedis`) extrae la respuesta del endpoint y la compara con el snapshot anterior usando el `diffEngine`.
-2. **Evaluación con Gemini AI:** Si existen discrepancias (`diff.hasChanges === true`), se envía el diff estructural a `GoogleGenerativeAI` (`gemini-3.6-flash`), el cual clasifica el impacto (`severity`) y genera un resumen (`summary`) y pasos recomendados (`recommendedAction`).
-3. **Persistencia:** El análisis se serializa como cadena de texto JSON en la columna `analysis` de `SchemaSnapshot`.
-
-### 2.3. Consumo y Desempaquetado en el Frontend
-1. **Autenticación:** Las peticiones del frontend se originan desde el servidor Next.js hacia el endpoint protegido `GET /api/drifts`, enviando la cabecera `x-api-key: <DRIFT_API_KEY>`.
-2. **Mapeo de Métricas (`MetricsGrid`):** Se realiza el cálculo agregado en tiempo de ejecución:
-   - **Total Análisis:** Conteo total de reportes recibidos.
-   - **Drifts Críticos:** Registros donde `JSON.parse(report.analysis).severity === "BREAKING"`.
-   - **Endpoints Seguros:** Registros sin cambios o con severidad no crítica (`NON_BREAKING` / `INFO`).
-3. **Renderizado de Lista (`DriftList`):** Se desempaqueta de forma defensiva el campo `analysis` mediante bloques `try/catch` para presentar badges semánticos, alertas de colores (Rojo para Breaking, Amarillo para Warning) y recomendaciones formateadas.
-4. **Sincronización Interactiva (`SyncButton`):** Mediante `useTransition` y `useRouter().refresh()`, el cliente solicita una revalidación bajo demanda sin recargar la página completa.
+> [!NOTE]
+> Este repositorio corresponde a la interfaz visual del ecosistema. Puedes consultar el backend en [MrRd3v/api-drift-monitor](https://github.com/MrRd3v/api-drift-monitor).
+> 🚀 **Demo en vivo:** [Próximamente en Vercel](https://vercel.com)
 
 ---
 
-## 3. Estructura del Proyecto
+## 🖼️ Vista Previa
 
-```
-frontend-drift-monitor/
-├── .env.example                 # Plantilla de variables de entorno documentada
-├── .env.local                   # Variables locales de entorno (ignorado en Git)
-├── AI_INSTRUCTIONS.md           # Reglas de arquitectura y desarrollo para agentes IA
-├── README.md                    # Documentación técnica principal del proyecto
-├── package.json                 # Dependencias y scripts del proyecto
-├── next.config.ts               # Configuración de Next.js
-├── tsconfig.json                # Configuración de TypeScript
-├── postcss.config.mjs           # Pipeline de procesamiento PostCSS / Tailwind CSS v4
-├── src/
-│   ├── app/                     # Next.js App Router
-│   │   ├── globals.css          # Tokens CSS globales y temas
-│   │   ├── layout.tsx           # Root Layout (Sidebar persistente + Contenedor principal)
-│   │   ├── page.tsx             # Server Component principal: Dashboard y Métricas
-│   │   ├── endpoints/
-│   │   │   └── page.tsx         # Vista de inventario de Endpoints registrados
-│   │   ├── settings/
-│   │   │   └── page.tsx         # Vista de configuración de API Key y Zona de peligro
-│   │   ├── loading.tsx          # Estados de carga con suspense streaming
-│   │   └── error.tsx            # Captura de errores en runtime
-│   ├── components/
-│   │   ├── dashboard/           # Componentes de métricas y listados de drift
-│   │   │   ├── ApiKeyCard.tsx   # Client Component: Visualización y copia de API Key
-│   │   │   ├── DriftList.tsx    # Server Component: Historial de análisis de drift
-│   │   │   ├── MetricsGrid.tsx  # Server Component: Tarjetas de estadísticas agregadas
-│   │   │   └── SyncButton.tsx   # Client Component: Gatillador de refresh con feedback visual
-│   │   ├── endpoints/
-│   │   │   └── EndpointTable.tsx# Server Component: Tabla de endpoints
-│   │   ├── layout/
-│   │   │   └── Sidebar.tsx      # Client Component: Navegación lateral activa
-│   │   └── ui/                  # Componentes base reutilizables (Shadcn/UI)
-│   │       ├── button.tsx
-│   │       ├── card.tsx
-│   │       ├── input.tsx
-│   │       └── table.tsx
-│   └── lib/
-│       └── utils.ts             # Utilidad de combinación de clases CSS (`cn`)
+A continuación se muestra el panel y sus secciones principales (*Nota para el autor: asegúrate de guardar capturas reales con estos mismos nombres de archivo en la carpeta `docs/screenshots/`*):
+
+- **Dashboard Principal (`./docs/screenshots/dashboard.png`):** Resumen global de KPIs, métricas en tiempo real y lista de reportes de drift detectados.
+- **Tabla de Endpoints (`./docs/screenshots/endpoints.png`):** Listado detallado de endpoints monitoreados con métodos HTTP, estado y fechas de registro.
+- **Ajustes y Credenciales (`./docs/screenshots/settings.png`):** Configuración de proyectos y gestión segura de API Keys.
+
+---
+
+## 🏗️ Diagrama de Arquitectura
+
+El ecosistema conecta de forma segura el panel frontend con el motor backend y la base de datos:
+
+```mermaid
+flowchart LR
+    subgraph "Frontend Ecosystem"
+        A["Usuario / Navegador"] -->|"Petición HTTP SSR"| B["frontend-drift-monitor\n(Next.js App Router)"]
+    end
+
+    subgraph "Backend API & Engine"
+        B -->|"Fetch con x-api-key"| C["api-drift-monitor\n(Express Server)"]
+        C -->|"Persistencia Prisma"| D["Neon PostgreSQL\n(User, Endpoint, SchemaSnapshot)"]
+        C -->|"Análisis de Cambios"| E["Gemini AI\n(Generative AI Analysis)"]
+    end
 ```
 
 ---
 
-## 4. Guía de Puesta en Marcha Local (Local Setup)
+## ✨ Características Principales
 
-### 4.1. Requisitos Previos
-- **Node.js:** Versión 18.18.0 o superior (recomendado Node.js 20 LTS o superior).
-- **Gestor de Paquetes:** `npm` (v9+), `pnpm` o `yarn`.
-- **Backend Operativo:** Instancia de `api-drift-monitor` en ejecución local o en Render.
-
-### 4.2. Instalación de Dependencias
-
-Clona el repositorio e instala los paquetes necesarios dentro del directorio `frontend-drift-monitor`:
-
-```bash
-cd frontend-drift-monitor
-npm install
-```
-
-### 4.3. Configuración del Entorno
-
-Copia el archivo de plantilla `.env.example` a `.env.local`:
-
-```bash
-cp .env.example .env.local
-```
-
-Abre `.env.local` y define tu API Key de autenticación:
-
-```env
-DRIFT_API_KEY=tu_api_key_secreta_aqui
-```
-
-> **Nota de Seguridad:** La variable `DRIFT_API_KEY` se consume exclusivamente en el entorno del servidor (Server Components) para contactar a la API de Render/Express. Nunca se expone al navegador ni al bundle del cliente.
-
-### 4.4. Ejecución en Modo Desarrollo
-
-Inicia el servidor de desarrollo con Hot Module Replacement (HMR):
-
-```bash
-npm run dev
-```
-
-El panel estará disponible en [http://localhost:3000](http://localhost:3000).
-
-### 4.5. Construcción para Producción
-
-Para compilar y verificar los tipos del proyecto para despliegue:
-
-```bash
-# Compilación estricta y generación de bundles optimizados
-npm run build
-
-# Iniciar servidor de producción localmente
-npm run start
-```
-
-### 4.6. Verificación de Código y Linter
-
-Para validar estándares de código y sintaxis:
-
-```bash
-npm run lint
-```
+- **KPIs y Métricas en Tiempo Real:** Visualización instantánea del estado de salud de tus APIs y evolución de cambios estructurales.
+- **Streaming y SSR Moderno:** Renderizado optimizado en Server Components con soporte para `loading.tsx` y resiliencia ante fallos con `error.tsx`.
+- **Sincronización Suave:** Componente interactivo `SyncButton` para forzar la actualización de esquemas bajo demanda.
+- **Gestión de Endpoints:** Tabla interactiva con desglose de métodos HTTP (`GET`, `POST`, `PUT`, etc.) y rutas monitoreadas.
 
 ---
 
-## 5. Integración Continua y Despliegue
+## 🔐 Variables de Entorno
 
-La aplicación está lista para ser desplegada en plataformas como **Vercel**, **AWS Amplify** o contenedores Docker de Node.js. Al configurar las variables de entorno en tu proveedor de hosting, asegúrate de ingresar la variable `DRIFT_API_KEY` en los ajustes de producción.
+Copia el archivo `.env.example` como `.env.local` y configura los siguientes parámetros obligatorios:
+
+| Variable | Descripción | Obligatoria | Valor de Ejemplo |
+| :--- | :--- | :---: | :--- |
+| `API_BASE_URL` | URL base del servicio backend (Express / Prisma). | **Sí** | `http://localhost:3000` |
+| `DRIFT_API_KEY` | Llave secreta enviada en la cabecera `x-api-key` para autenticar peticiones al servidor. | **Sí** | `your_drift_api_key_secret_here` |
+
+---
+
+## 🚀 Instalación y Ejecución Local
+
+Sigue estos pasos para clonar y levantar el proyecto en tu entorno de desarrollo:
+
+1. **Clona el repositorio:**
+   ```bash
+   git clone https://github.com/MrRd3v/frontend-drift-monitor.git
+   cd frontend-drift-monitor
+   ```
+
+2. **Instala las dependencias:**
+   ```bash
+   npm install
+   ```
+
+3. **Configura las variables de entorno:**
+   Copia el archivo de ejemplo a `.env.local`:
+   ```bash
+   cp .env.example .env.local
+   ```
+   Edita `.env.local` con tus valores locales.
+
+4. **Inicia el servidor de desarrollo:**
+   ```bash
+   npm run dev
+   ```
+   El panel estará disponible en [http://localhost:3000](http://localhost:3000).
+
+---
+
+## 📄 Licencia
+
+Este proyecto está bajo los términos de la [Licencia MIT](./LICENSE).

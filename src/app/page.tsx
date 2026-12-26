@@ -5,10 +5,11 @@ import { SyncButton } from "@/components/dashboard/SyncButton";
 
 async function getDriftReports() {
   try {
-    const RENDER_URL = "https://api-drift-monitor.onrender.com/api/drifts"; 
+    const API_BASE_URL = process.env.API_BASE_URL || "http://localhost:3000";
     const API_KEY = process.env.DRIFT_API_KEY || "";
+    const cleanBaseUrl = API_BASE_URL.replace(/\/+$/, "");
 
-    const res = await fetch(RENDER_URL, {
+    const res = await fetch(`${cleanBaseUrl}/api/drifts`, {
       headers: { "x-api-key": API_KEY },
       cache: "no-store",
     });

@@ -27,7 +27,7 @@ export function ApiKeyCard({ apiKey }: ApiKeyCardProps) {
       <CardHeader>
         <CardTitle>Credenciales de Acceso</CardTitle>
         <CardDescription>
-          Usa esta llave para autenticar las peticiones hacia tu servidor en Render.
+          Usa esta llave en el header x-api-key para autenticar las peticiones hacia tu API de Drift Monitor.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col sm:flex-row gap-4">
